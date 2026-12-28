@@ -4,7 +4,7 @@ pkgrel=1
 pkgdesc='See what takes up your disks and what can be cleaned'
 arch=('x86_64')
 license=('MIT')
-depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'pacman-contrib' 'polkit')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'pacman-contrib' 'polkit' 'udisks2' 'xdg-utils')
 makedepends=('gcc' 'make')
 options=('!debug')
 

@@ -25,7 +25,7 @@ English, Русский, Українська, Deutsch, Español, Français, Por
 
 ## Install
 
-Needs Qt 6 (base, declarative), `pacman-contrib` and a C++ compiler.
+Download the package from the [latest release](https://github.com/OralUtka/prostor/releases/latest) and run `sudo pacman -U prostor-*.pkg.tar.zst`. Or build it yourself. Needs Qt 6 (base, declarative), `pacman-contrib` and a C++ compiler.
 
 ```sh
 git clone https://github.com/OralUtka/prostor.git
