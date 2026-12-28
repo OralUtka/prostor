@@ -140,5 +140,8 @@
  "Libraries downloaded for a JavaScript project.": "Библиотеки, скачанные для JavaScript-проекта.",
  "Python environment of a project.": "Python-окружение проекта.",
  "Swap file: extra memory on disk. Do not remove.": "Файл подкачки: дополнительная память на диске. Не удаляйте.",
- "Part of the system. Better left alone.": "Часть системы. Лучше не трогать."
+ "Part of the system. Better left alone.": "Часть системы. Лучше не трогать.",
+ "Language": "Язык",
+ "System default": "Как в системе",
+ "Cancel": "Отмена"
 }

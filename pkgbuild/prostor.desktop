@@ -1,10 +1,22 @@
 [Desktop Entry]
 Type=Application
 Name=Prostor
-Name[ru]=Простор
 Comment=See what takes up your disks and what can be cleaned
-Comment[ru]=Что занимает место на дисках и что можно почистить
 Keywords=disk;space;cleanup;диск;место;очистка;
+Name[ru]=Простор
+Comment[ru]=Что занимает место на дисках и что можно почистить
+Name[uk]=Простір
+Comment[uk]=Що займає місце на дисках і що можна почистити
+Name[de]=Prostor
+Comment[de]=Was den Speicherplatz belegt und was weg kann
+Name[es]=Prostor
+Comment[es]=Qué ocupa tus discos y qué se puede limpiar
+Name[fr]=Prostor
+Comment[fr]=Ce qui occupe vos disques et ce qu’on peut nettoyer
+Name[pt_BR]=Prostor
+Comment[pt_BR]=O que ocupa seus discos e o que pode ser limpo
+Name[zh_CN]=Prostor
+Comment[zh_CN]=查看磁盘占用与可清理内容
 Exec=prostor %f
 Icon=prostor
 Terminal=false

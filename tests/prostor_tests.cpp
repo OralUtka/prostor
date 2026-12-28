@@ -1,5 +1,8 @@
 #include <QDir>
 #include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -151,6 +154,20 @@ private slots:
         QVERIFY(describePlace("/l/steamapps/common/Elden/data", "/h", games).contains("Elden"));
         QVERIFY(describePlace("/h/Documents/a.txt", "/h", games).isEmpty());
         QVERIFY(!describePlace("/usr/lib", "/h", games).isEmpty());
+    }
+
+    void everyCatalogIsComplete() {
+        const QDir catalogs(QFINDTESTDATA("../src/i18n"));
+        auto read = [&](const QString &name) {
+            QFile file(catalogs.filePath(name));
+            return file.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(file.readAll()).object() : QJsonObject();
+        };
+        const QJsonObject reference = read("ru.json");
+        QVERIFY(!reference.isEmpty());
+        for (const QString &name : catalogs.entryList({"*.json"})) {
+            if (name == "en.json") continue;
+            QCOMPARE(read(name).keys(), reference.keys());
+        }
     }
 
     void treemapFillsTheArea() {

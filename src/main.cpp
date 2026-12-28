@@ -59,6 +59,13 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("theme", &theme);
     engine.rootContext()->setContextProperty("backend", &backend);
     engine.rootContext()->setContextProperty("health", &health);
+    QString shown = translator.language();
+    QObject::connect(&translator, &Translator::changed, &backend, [&] {
+        if (translator.language() == shown) return;
+        shown = translator.language();
+        backend.rescan();
+        health.refresh();
+    });
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty()) return 1;
 

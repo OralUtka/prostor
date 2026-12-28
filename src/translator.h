@@ -16,12 +16,17 @@
 class Translator : public QTranslator {
     Q_OBJECT
     Q_PROPERTY(QString language READ language NOTIFY changed)
+    Q_PROPERTY(QString choice READ choice WRITE setChoice NOTIFY changed)
 
 public:
     explicit Translator(const QString &languageFile = {}, const QString &catalogDirectory = ":/i18n",
                         QObject *parent = nullptr);
 
     QString language() const { return m_language; }
+    QString choice() const { return m_choice; }
+    // A language code picked in the app, or empty to follow the desktop.
+    void setChoice(const QString &code);
+    static QString fromLocaleName(const QString &name);
     bool isEmpty() const override { return m_strings.isEmpty(); }
     QString translate(const char *context, const char *sourceText, const char *disambiguation = nullptr,
                       int n = -1) const override;
@@ -37,6 +42,7 @@ private:
     void reload();
 
     QString m_languageFile;
+    QString m_choice;
     QString m_catalogDirectory;
     QString m_language;
     QHash<QString, QJsonValue> m_strings;

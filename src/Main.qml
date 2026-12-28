@@ -144,6 +144,26 @@ ApplicationWindow {
                 Label { text: map.levels }
                 ToolButton { text: "+"; enabled: map.levels < 6; onClicked: map.levels++ }
                 ToolButton { text: backend.busy ? qsTr("Stop") : qsTr("Rescan"); onClicked: backend.busy ? backend.stop() : backend.rescan() }
+                ToolButton {
+                    text: "🌐 " + translator.language.toUpperCase()
+                    enabled: !backend.busy
+                    onClicked: languages.popup()
+                    Menu {
+                        id: languages
+                        Repeater {
+                            model: [["", qsTr("System default")], ["en", "English"], ["ru", "Русский"], ["uk", "Українська"],
+                                    ["de", "Deutsch"], ["es", "Español"], ["fr", "Français"], ["pt-BR", "Português (Brasil)"],
+                                    ["zh-CN", "简体中文"]]
+                            MenuItem {
+                                required property var modelData
+                                text: modelData[1]
+                                checkable: true
+                                checked: translator.choice === modelData[0]
+                                onTriggered: translator.choice = modelData[0]
+                            }
+                        }
+                    }
+                }
             }
 
             RowLayout {

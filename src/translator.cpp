@@ -8,11 +8,13 @@
 #include <QJsonObject>
 #include <QLocale>
 #include <QRegularExpression>
+#include <QSettings>
 
 Translator::Translator(const QString &languageFile, const QString &catalogDirectory, QObject *parent)
     : QTranslator(parent),
       m_languageFile(languageFile.isEmpty() ? QDir::homePath() + "/.config/omarchy/language" : languageFile),
       m_catalogDirectory(catalogDirectory) {
+    m_choice = QSettings("prostor", "prostor").value("language").toString();
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(80);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
@@ -92,6 +94,20 @@ QString Translator::translate(const char *, const char *sourceText, const char *
     return {};
 }
 
+// "pt_BR" and "zh_CN" keep their region; other locales go by language.
+QString Translator::fromLocaleName(const QString &name) {
+    if (name == "pt_BR" || name == "zh_CN") return QString(name).replace('_', '-');
+    return name == "C" ? QString("en") : name.section('_', 0, 0);
+}
+
+void Translator::setChoice(const QString &code) {
+    if (code == m_choice) return;
+    m_choice = code;
+    QSettings("prostor", "prostor").setValue("language", code);
+    reload();
+    emit changed();
+}
+
 void Translator::reload() {
     const auto paths = m_watcher.files() + m_watcher.directories();
     if (!paths.isEmpty())
@@ -106,7 +122,9 @@ void Translator::reload() {
         m_watcher.addPath(m_languageFile);
 
     // Catalogs are compiled in, so only a different language needs a reload.
-    const QString language = readLanguage(m_languageFile);
+    const QString language = !m_choice.isEmpty() ? m_choice
+                           : QFileInfo::exists(m_languageFile) ? readLanguage(m_languageFile)
+                           : fromLocaleName(QLocale::system().name());
     if (language == m_language)
         return;
 
