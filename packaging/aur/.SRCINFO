@@ -1,6 +1,6 @@
 pkgbase = prostor
 	pkgdesc = See what takes up your disks and what can be cleaned
-	pkgver = 0.3.0
+	pkgver = 0.4.0
 	pkgrel = 1
 	url = https://github.com/OralUtka/prostor
 	arch = x86_64
@@ -13,7 +13,7 @@ pkgbase = prostor
 	depends = xdg-utils
 	optdepends = pacman-contrib: cleaning old package versions
 	optdepends = polkit: cleaning logs, crash dumps and package caches
-	source = prostor-0.3.0.tar.gz::https://github.com/OralUtka/prostor/archive/refs/tags/v0.3.0.tar.gz
-	sha256sums = 6cf269a38f70777a7284b242cd3ccad4946429a51eb73828c891995d39318247
+	source = prostor-0.4.0.tar.gz::https://github.com/OralUtka/prostor/archive/refs/tags/v0.4.0.tar.gz
+	sha256sums = 7439095691a9a01ad583cc6956a79cbdd89f340f0b7fdf9d2bafcec7a757136c
 
 pkgname = prostor

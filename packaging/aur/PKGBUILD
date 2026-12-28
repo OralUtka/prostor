@@ -1,6 +1,6 @@
 # Maintainer: OralUtka <129583632+OralUtka@users.noreply.github.com>
 pkgname=prostor
-pkgver=0.3.0
+pkgver=0.4.0
 pkgrel=1
 pkgdesc='See what takes up your disks and what can be cleaned'
 arch=('x86_64' 'aarch64')
@@ -10,7 +10,7 @@ depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'udisks2' 'xdg-utils')
 optdepends=('pacman-contrib: cleaning old package versions'
             'polkit: cleaning logs, crash dumps and package caches')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('6cf269a38f70777a7284b242cd3ccad4946429a51eb73828c891995d39318247')
+sha256sums=('7439095691a9a01ad583cc6956a79cbdd89f340f0b7fdf9d2bafcec7a757136c')
 
 build() {
   cd "$pkgname-$pkgver"
