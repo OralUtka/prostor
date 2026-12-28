@@ -10,7 +10,7 @@ depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'udisks2' 'xdg-utils')
 optdepends=('pacman-contrib: cleaning old package versions'
             'polkit: cleaning logs, crash dumps and package caches')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('6cf269a38f70777a7284b242cd3ccad4946429a51eb73828c891995d39318247')
 
 build() {
   cd "$pkgname-$pkgver"
