@@ -1,0 +1,31 @@
+# Maintainer: OralUtka <129583632+OralUtka@users.noreply.github.com>
+pkgname=prostor
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='See what takes up your disks and what can be cleaned'
+arch=('x86_64' 'aarch64')
+url='https://github.com/OralUtka/prostor'
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'udisks2' 'xdg-utils')
+optdepends=('pacman-contrib: cleaning old package versions'
+            'polkit: cleaning logs, crash dumps and package caches')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  ./bin/build
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  ./bin/test
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 build/prostor "$pkgdir/usr/bin/prostor"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 pkgbuild/prostor.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/prostor.svg"
+  install -Dm644 pkgbuild/prostor.desktop "$pkgdir/usr/share/applications/prostor.desktop"
+}

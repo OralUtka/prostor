@@ -14,6 +14,7 @@
 #include "theme.h"
 #include "treemap.h"
 #include "translator.h"
+#include "updates.h"
 
 int main(int argc, char *argv[]) {
     // "prostor suggest" prints the cleanup list without opening a window.
@@ -22,7 +23,7 @@ int main(int argc, char *argv[]) {
 
     QGuiApplication app(argc, argv);
     app.setApplicationName("prostor");
-    app.setApplicationVersion("0.2.0");
+    app.setApplicationVersion("0.3.0");
     app.setDesktopFileName("prostor");
     app.setWindowIcon(QIcon::fromTheme("prostor"));
     QQuickStyle::setStyle("Material");
@@ -53,7 +54,10 @@ int main(int argc, char *argv[]) {
 
     Health health;
     QObject::connect(&backend, &Backend::busyChanged, &health, [&] { if (backend.busy()) health.refresh(); });
+    Updates updates;
+    updates.check();
     QQmlApplicationEngine engine;
+    engine.rootContext()->setContextProperty("updates", &updates);
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     engine.rootContext()->setContextProperty("translator", &translator);
     engine.rootContext()->setContextProperty("theme", &theme);

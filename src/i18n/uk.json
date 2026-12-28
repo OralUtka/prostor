@@ -147,5 +147,7 @@
  "Downloaded packages": "Завантажені пакунки",
  "Installation files kept by the package manager; downloaded again when needed. Asks for your password.": "Інсталяційні файли, збережені менеджером пакунків; за потреби завантажаться знову. Потрібен пароль.",
  "Unused Flatpak components": "Невикористані компоненти Flatpak",
- "Runtimes that no installed application needs any more.": "Середовища виконання, які більше не потрібні жодній програмі."
+ "Runtimes that no installed application needs any more.": "Середовища виконання, які більше не потрібні жодній програмі.",
+ "Version %1 is out": "Вийшла версія %1",
+ "Check for updates": "Перевіряти оновлення"
 }

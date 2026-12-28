@@ -145,5 +145,7 @@
  "Downloaded packages": "Paquets téléchargés",
  "Installation files kept by the package manager; downloaded again when needed. Asks for your password.": "Fichiers d'installation gardés par le gestionnaire de paquets ; retéléchargés au besoin. Demande votre mot de passe.",
  "Unused Flatpak components": "Composants Flatpak inutilisés",
- "Runtimes that no installed application needs any more.": "Environnements d'exécution dont plus aucune application n'a besoin."
+ "Runtimes that no installed application needs any more.": "Environnements d'exécution dont plus aucune application n'a besoin.",
+ "Version %1 is out": "La version %1 est sortie",
+ "Check for updates": "Vérifier les mises à jour"
 }

@@ -1,5 +1,5 @@
 pkgname=prostor
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='See what takes up your disks and what can be cleaned'
 arch=('x86_64')

@@ -9,6 +9,7 @@
 #include "health.h"
 #include "rules.h"
 #include "treemap.h"
+#include "updates.h"
 
 class ProstorTests : public QObject {
     Q_OBJECT
@@ -197,6 +198,12 @@ private slots:
                               "Proceed with these changes to the system installation? [Y/n]: n\n";
         QCOMPARE(flatpakRefs(table), (QStringList{"org.freedesktop.Platform//23.08", "org.gnome.Platform.Locale//45"}));
         QVERIFY(flatpakRefs("Nothing unused to uninstall\n").isEmpty());
+    }
+
+    void onlyNewerReleasesAreAnnounced() {
+        QCOMPARE(Updates::newer(R"({"tag_name":"v0.10.0"})", "0.9.0"), QString("0.10.0"));
+        QVERIFY(Updates::newer(R"({"tag_name":"v0.3.0"})", "0.3.0").isEmpty());
+        QVERIFY(Updates::newer(R"({"message":"rate limit"})", "0.3.0").isEmpty());
     }
 
     void treemapFillsTheArea() {

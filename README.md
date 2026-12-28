@@ -4,7 +4,7 @@
 
 See what takes up your disks, and what can be cleaned. A treemap in the spirit of SpaceSniffer, with cleanup advice. Built for [Omarchy](https://omarchy.org) (Arch Linux, Hyprland) with Qt Quick.
 
-![The map and the cleanup list](screenshots/map.png)
+![A short tour: the map, properties, cleanup, games and disk health](screenshots/tour.gif)
 
 ## What it does
 
@@ -48,6 +48,8 @@ bin/install     # Arch only: builds a package and installs it
 ```
 
 Cleanup covers pacman, apt, dnf, zypper and unused Flatpak components. It is developed on Arch; builds are also tested on Fedora and Ubuntu, but cleaning there has had no real-world testing yet, so reports are welcome.
+
+The app asks GitHub at start whether a newer version exists and only shows a button; nothing is downloaded. Switch it off in the 🌐 menu.
 
 ## Keys
 

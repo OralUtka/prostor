@@ -1,0 +1,45 @@
+name: Problem / Проблема
+description: Something does not work or looks wrong / Что-то не работает или выглядит не так
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        English or Russian, whichever is easier. Please hide personal names in paths and screenshots.
+        Пишите по-русски или по-английски. Скройте личные имена в путях и на скриншотах.
+  - type: input
+    id: distro
+    attributes:
+      label: Distribution and desktop / Дистрибутив и окружение
+      placeholder: Ubuntu 26.04, GNOME
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Prostor version / Версия программы
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: Installed from / Как установлено
+      options: [AppImage, Arch package, AUR, Source]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what did you expect? / Что случилось и чего вы ждали?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to repeat / Как повторить
+  - type: textarea
+    id: output
+    attributes:
+      label: Terminal output / Вывод в терминале
+      render: text

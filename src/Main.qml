@@ -145,11 +145,18 @@ ApplicationWindow {
                 ToolButton { text: "+"; enabled: map.levels < 6; onClicked: map.levels++ }
                 ToolButton { text: backend.busy ? qsTr("Stop") : qsTr("Rescan"); onClicked: backend.busy ? backend.stop() : backend.rescan() }
                 ToolButton {
+                    visible: updates.latest !== ""
+                    text: "⬆ " + qsTr("Version %1 is out").arg(updates.latest)
+                    Material.foreground: theme.accent
+                    onClicked: updates.open()
+                }
+                ToolButton {
                     text: "🌐 " + translator.language.toUpperCase()
                     enabled: !backend.busy
                     onClicked: languages.popup()
                     Menu {
                         id: languages
+                        background: Rectangle { implicitWidth: 260; color: "#1a1a1e"; radius: theme.radius; border.color: "#55555f" }
                         Repeater {
                             model: [["", qsTr("System default")], ["en", "English"], ["ru", "Русский"], ["uk", "Українська"],
                                     ["de", "Deutsch"], ["es", "Español"], ["fr", "Français"], ["pt-BR", "Português (Brasil)"],
@@ -161,6 +168,13 @@ ApplicationWindow {
                                 checked: translator.choice === modelData[0]
                                 onTriggered: translator.choice = modelData[0]
                             }
+                        }
+                        MenuSeparator {}
+                        MenuItem {
+                            text: qsTr("Check for updates")
+                            checkable: true
+                            checked: updates.enabled
+                            onTriggered: updates.enabled = checked
                         }
                     }
                 }
@@ -213,7 +227,7 @@ ApplicationWindow {
                                 if (mouse.button === Qt.BackButton) { backend.up(); return }
                                 const path = map.pathAt(mouse.x, mouse.y)
                                 if (!path) return
-                                if (mouse.button === Qt.RightButton) { win.target = path; menu.popup() }
+                                if (mouse.button === Qt.RightButton) { win.target = path; menu.popup(mapMouse, mouse.x, mouse.y) }
                                 else backend.zoom(path)
                             }
                         }
@@ -458,6 +472,7 @@ ApplicationWindow {
 
         Menu {
             id: menu
+            background: Rectangle { implicitWidth: 260; color: "#1a1a1e"; radius: theme.radius; border.color: "#55555f" }
             MenuItem { text: qsTr("Properties"); onTriggered: win.showProperties(win.target) }
             MenuItem { text: qsTr("Open in file manager"); onTriggered: backend.reveal(win.target) }
             MenuItem { text: qsTr("Copy path"); onTriggered: backend.copy(win.target) }
