@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Prostor
+Name[ru]=Простор
+Comment=See what takes up your disks and what can be cleaned
+Comment[ru]=Что занимает место на дисках и что можно почистить
+Keywords=disk;space;cleanup;диск;место;очистка;
+Exec=prostor %f
+Icon=prostor
+Terminal=false
+Categories=Utility;
+StartupWMClass=prostor

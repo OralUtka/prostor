@@ -1,0 +1,335 @@
+#include "rules.h"
+
+#include <QDateTime>
+#include <QDir>
+#include <QDirIterator>
+#include <QFileInfo>
+#include <QProcess>
+#include <QRegularExpression>
+#include <algorithm>
+#include <filesystem>
+#include <unistd.h>
+
+static constexpr quint64 MB = 1024 * 1024, GB = 1024 * MB;
+
+bool canRemove(const QString &path, const QString &home, const QStringList &dataMounts) {
+    if (!path.startsWith('/') || QDir::cleanPath(path) != path) return false;
+    const QFileInfo info(path);
+    // A symlinked parent could lead anywhere, so compare the resolved location.
+    const QString parent = QFileInfo(info.absolutePath()).canonicalFilePath();
+    if (parent.isEmpty()) return false;
+    const QString real = QDir::cleanPath(parent + '/' + info.fileName());
+
+    for (const char *keep : {".config", ".local", ".local/share", ".local/state", ".cache", ".ssh", ".gnupg", "Work",
+                                "Documents", "Downloads", "Pictures", "Videos", "Music", ".local/share/Steam"})
+        if (real == home + '/' + QLatin1String(keep)) return false;
+    for (const QString secret : {".ssh", ".gnupg"})
+        if (real.startsWith(home + '/' + secret + '/')) return false;
+    if (real == home || dataMounts.contains(real)) return false;
+
+    QStringList roots = dataMounts;
+    roots << home;
+    return std::any_of(roots.begin(), roots.end(),
+                       [&](const QString &root) { return root != "/" && real.startsWith(root + '/'); });
+}
+
+int purgeContents(const QString &directory) {
+    const QFileInfo info(directory);
+    if (info.isSymLink() || !info.isDir()) return 0;
+    int failures = 0;
+    const auto entries = QDir(directory).entryInfoList(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    for (const auto &entry : entries) {
+        std::error_code error;
+        std::filesystem::remove_all(std::filesystem::path(QFile::encodeName(entry.absoluteFilePath()).toStdString()), error);
+        if (error) ++failures;
+    }
+    return failures;
+}
+
+static void add(QList<Suggestion> &list, Suggestion s, quint64 minimum = 50 * MB) {
+    if (s.size == 0)
+        for (const auto &item : s.items) s.size += item.size;
+    if (s.size < minimum || s.items.isEmpty()) return;
+    std::sort(s.items.begin(), s.items.end(), [](const Item &a, const Item &b) { return a.size > b.size; });
+    list.append(s);
+}
+
+static QList<Item> sized(const QStringList &paths, ScanStats &stats) {
+    QList<Item> items;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        if (!info.isDir() || info.isSymLink()) continue;
+        const quint64 size = diskUsage(path, stats);
+        if (size > MB) items.append({path, size});
+    }
+    return items;
+}
+
+static QString run(const QString &program, const QStringList &arguments) {
+    QProcess process;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert("LC_ALL", "C");
+    process.setProcessEnvironment(environment);
+    process.start(program, arguments);
+    if (!process.waitForFinished(20000)) return {};
+    return QString::fromUtf8(process.readAllStandardOutput());
+}
+
+// Every library Steam knows about, whether or not its disk is there now.
+static QStringList steamLibraries(const QString &home) {
+    const QString main = home + "/.local/share/Steam";
+    QFile vdf(main + "/steamapps/libraryfolders.vdf");
+    if (!vdf.open(QIODevice::ReadOnly)) return {};
+    QStringList libraries{main};
+    const QRegularExpression pathLine(R"re("path"\s+"([^"]+)")re");
+    for (auto it = pathLine.globalMatch(QString::fromUtf8(vdf.readAll())); it.hasNext();)
+        libraries << it.next().captured(1);
+    libraries.removeDuplicates();
+    return libraries;
+}
+
+QList<Game> steamGames(const QString &home) {
+    static const QRegularExpression pair(R"re("(\w+)"\s+"((?:[^"\\]|\\.)*)")re");
+    static const QRegularExpression tool("^(Proton( |$)|Steam Linux Runtime|Steamworks Common|Legacy Steam Runtime)");
+    QList<Game> games;
+    QSet<QString> seen;
+    for (const QString &library : steamLibraries(home)) {
+        const QDir apps(library + "/steamapps");
+        for (const QString &file : apps.entryList({"appmanifest_*.acf"}, QDir::Files)) {
+            QFile manifest(apps.filePath(file));
+            if (!manifest.open(QIODevice::ReadOnly)) continue;
+            QHash<QString, QString> values;
+            for (auto it = pair.globalMatch(QString::fromUtf8(manifest.readAll())); it.hasNext();) {
+                const auto match = it.next();
+                const QString key = match.captured(1).toLower();
+                if (!values.contains(key)) values.insert(key, match.captured(2));
+            }
+            const Game game{values.value("appid"), values.value("name"),
+                            library + "/steamapps/common/" + values.value("installdir"),
+                            values.value("sizeondisk").toULongLong(), values.value("lastplayed").toLongLong()};
+            bool number = false;
+            game.id.toUInt(&number);
+            if (!number || game.name.isEmpty() || tool.match(game.name).hasMatch() || seen.contains(game.id)) continue;
+            seen.insert(game.id);
+            games.append(game);
+        }
+    }
+    std::sort(games.begin(), games.end(), [](const Game &a, const Game &b) { return a.size > b.size; });
+    return games;
+}
+
+QSet<QString> runningPrograms(const QString &proc) {
+    QSet<QString> names;
+    for (const QString &pid : QDir(proc).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        QFile comm(proc + '/' + pid + "/comm");
+        if (comm.open(QIODevice::ReadOnly)) names.insert(QString::fromUtf8(comm.readAll()).trimmed());
+    }
+    return names;
+}
+
+QString blocker(const QString &suggestionId, const QStringList &paths, const QSet<QString> &running) {
+    if (suggestionId.startsWith("steam-"))
+        return running.contains("steam") || running.contains("steamwebhelper") ? "Steam" : QString();
+    if (suggestionId != "browser") return {};
+    // Only a browser whose own cache is on the list is in the way.
+    const struct { const char *folder, *process, *name; } browsers[] = {
+        {"/chromium", "chromium", "Chromium"}, {"/google-chrome", "chrome", "Chrome"},
+        {"/mozilla", "firefox", "Firefox"}, {"/BraveSoftware", "brave", "Brave"}};
+    QStringList open;
+    for (const auto &browser : browsers)
+        for (const QString &path : paths)
+            if (path.endsWith(browser.folder) && running.contains(browser.process)) open << browser.name;
+    return open.join(", ");
+}
+
+QString describePlace(const QString &path, const QString &home, const QList<Game> &games) {
+    const auto game = [&](const QString &id) {
+        for (const auto &g : games)
+            if (g.id == id) return g.name;
+        return Rules::tr("number %1, not installed or not from Steam").arg(id);
+    };
+    static const QRegularExpression steamFolder("/steamapps/(compatdata|shadercache|workshop/content)/(\\d+)(/|$)");
+    if (const auto m = steamFolder.match(path); m.hasMatch()) {
+        const QString name = game(m.captured(2));
+        if (m.captured(1) == "compatdata")
+            return Rules::tr("Windows environment of a game (%1). Saves may be inside.").arg(name);
+        if (m.captured(1) == "shadercache") return Rules::tr("Shader cache of a game (%1). Steam builds it again.").arg(name);
+        return Rules::tr("Workshop mods of a game (%1).").arg(name);
+    }
+    for (const auto &g : games)
+        if (path == g.path || path.startsWith(g.path + '/'))
+            return Rules::tr("Files of the game %1. Remove it through Steam.").arg(g.name);
+    if (path.contains("/.Trash-") || path.startsWith(home + "/.local/share/Trash")) return Rules::tr("The trash: files you already deleted.");
+    if (path == home + "/.cache" || path.startsWith(home + "/.cache/")) return Rules::tr("Cache: programs create it again when needed.");
+    if (path.startsWith(home + "/.config")) return Rules::tr("Program settings. Removing them resets the program.");
+    if (path.startsWith(home + "/.local")) return Rules::tr("Data of installed programs.");
+    if (path.contains("/node_modules")) return Rules::tr("Libraries downloaded for a JavaScript project.");
+    if (path.contains("/.venv")) return Rules::tr("Python environment of a project.");
+    if (path == "/swap" || path.startsWith("/swap/")) return Rules::tr("Swap file: extra memory on disk. Do not remove.");
+    for (const QString system : {"/usr", "/boot", "/etc", "/var", "/opt"})
+        if (path == system || path.startsWith(system + '/')) return Rules::tr("Part of the system. Better left alone.");
+    return {};
+}
+
+// Game folders left in compatdata and shadercache by games no longer installed.
+static void steam(const Environment &env, ScanStats &stats, QList<Suggestion> &list) {
+    const QStringList libraries = steamLibraries(env.home);
+    QStringList missing;
+    QSet<QString> installed;
+    for (const QString &library : libraries) {
+        const QDir apps(library + "/steamapps");
+        if (!apps.exists()) { missing << library; continue; }
+        for (const QString &name : apps.entryList({"appmanifest_*.acf"}, QDir::Files))
+            installed.insert(name.section('_', 1).section('.', 0, 0));
+    }
+
+    QStringList shaders;
+    QList<Item> prefixes;
+    for (const QString &library : libraries) {
+        for (const QString kind : {"shadercache", "compatdata"}) {
+            const QDir dir(library + "/steamapps/" + kind);
+            for (const QString &id : dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks)) {
+                if (kind == "shadercache") { shaders << dir.filePath(id); continue; }
+                bool number = false;
+                const quint32 app = id.toUInt(&number);
+                // Ids above 2^31 are games added by hand, which have no manifest.
+                if (!number || app == 0 || app >= 0x80000000u || installed.contains(id)) continue;
+                prefixes += sized({dir.filePath(id)}, stats);
+            }
+        }
+    }
+    Suggestion cache{Suggestion::Purge, "steam-shaders", Rules::tr("Steam shader cache"),
+                     Rules::tr("Steam builds it again. Games may stutter a little on the first launch. Close Steam first.")};
+    cache.items = sized(shaders, stats);
+    add(list, cache);
+
+    Suggestion old{Suggestion::Review, "steam-prefixes", Rules::tr("Leftovers of removed games"),
+                   Rules::tr("Windows environments of games that are not installed. Saves without Steam Cloud may be inside.")};
+    if (!missing.isEmpty())
+        old.explanation += ' ' + Rules::tr("Unavailable libraries, their games look removed: %1").arg(missing.join(", "));
+    old.items = prefixes;
+    add(list, old);
+}
+
+QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
+    QList<Suggestion> list;
+    const QString &home = env.home;
+
+    QStringList trash{home + "/.local/share/Trash/files", home + "/.local/share/Trash/info",
+                      home + "/.local/share/Trash/expunged"};
+    for (const QString &mount : env.dataMounts) {
+        const QString base = mount + "/.Trash-" + QString::number(getuid());
+        trash << base + "/files" << base + "/info" << base + "/expunged";
+    }
+    Suggestion bin{Suggestion::Purge, "trash", tr("Trash"),
+                   tr("Files you already deleted. Once emptied they cannot be brought back.")};
+    bin.items = sized(trash, stats);
+    add(list, bin, MB);
+
+    auto cache = [&](const QString &id, const QString &title, const QString &explanation, const QStringList &paths) {
+        Suggestion s{Suggestion::Purge, id, title, explanation};
+        QStringList full;
+        for (const QString &p : paths) full << home + '/' + p;
+        s.items = sized(full, stats);
+        add(list, s);
+    };
+    cache("browser", tr("Browser caches"), tr("Copies of web pages. Sign-ins and history stay. Close the browser first."),
+          {".cache/chromium", ".cache/google-chrome", ".cache/mozilla", ".cache/BraveSoftware"});
+    cache("dev", tr("Developer tool caches"), tr("Downloaded packages; they are fetched again when needed."),
+          {".cache/yay", ".cache/paru", ".cache/pip", ".cache/uv", ".cache/mise", ".cache/pnpm", ".cache/go-build",
+           ".npm/_cacache", ".cargo/registry/cache"});
+    cache("thumbnails", tr("Thumbnails"), tr("Small previews of pictures and videos; recreated on demand."),
+          {".cache/thumbnails"});
+
+    Suggestion models{Suggestion::Review, "models", tr("Downloaded AI models"),
+                      tr("Downloading them again takes time. Remove the ones you no longer use.")};
+    for (const QString &base : {home + "/.cache/huggingface/hub", home + "/.ollama/models"})
+        for (const QString &name : QDir(base).entryList({"models--*"}, QDir::Dirs))
+            models.items += sized({base + '/' + name}, stats);
+    add(list, models);
+
+    Suggestion downloads{Suggestion::Review, "installers", tr("Old installers and archives"),
+                         tr("In Downloads, untouched for a month. Usually not needed after installing or unpacking.")};
+    const QDir folder(home + "/Downloads");
+    const QStringList patterns{"*.zip", "*.rar", "*.7z", "*.tar*", "*.iso", "*.exe", "*.msi", "*.deb", "*.rpm", "*.AppImage", "*.run"};
+    for (const auto &info : folder.entryInfoList(patterns, QDir::Files | QDir::NoSymLinks))
+        if (info.lastModified().toSecsSinceEpoch() < env.now - 30 * 86400)
+            downloads.items.append({info.absoluteFilePath(), quint64(info.size())});
+    add(list, downloads);
+
+    steam(env, stats, list);
+
+    if (env.system) {
+        // paccache's dry run says exactly what would be freed.
+        const QString dry = run("paccache", {"-dk2"});
+        const auto match = QRegularExpression(R"(disk space saved: ([\d.]+) (\w)iB)").match(dry);
+        if (match.hasMatch()) {
+            const QString unit = match.captured(2);
+            const double scale = unit == "G" ? GB : unit == "M" ? MB : 1024;
+            Suggestion s{Suggestion::Command, "pacman", tr("Old package versions"),
+                         tr("The two newest versions of each package are kept for rollback. Asks for your password.")};
+            s.size = quint64(match.captured(1).toDouble() * scale);
+            s.items = {{"/var/cache/pacman/pkg", s.size}};
+            s.command = {"pkexec", "paccache", "-rk2"};
+            add(list, s);
+        }
+        const quint64 journal = diskUsage("/var/log/journal", stats);
+        if (journal > 300 * MB) {
+            Suggestion s{Suggestion::Command, "journal", tr("System logs"),
+                         tr("Keeps the latest 200 MB of the journal. Asks for your password.")};
+            s.size = journal - 200 * MB;
+            s.items = {{"/var/log/journal", journal}};
+            s.command = {"pkexec", "journalctl", "--vacuum-size=200M"};
+            add(list, s);
+        }
+        const quint64 dumps = diskUsage("/var/lib/systemd/coredump", stats);
+        Suggestion s{Suggestion::Command, "coredumps", tr("Crash dumps"),
+                     tr("Memory images of crashed programs, useful only for investigating them. Asks for your password.")};
+        s.size = dumps;
+        s.items = {{"/var/lib/systemd/coredump", dumps}};
+        s.command = {"pkexec", "find", "/var/lib/systemd/coredump", "-type", "f", "-delete"};
+        add(list, s);
+    }
+    return list;
+}
+
+QList<Suggestion> Rules::fromTree(const Node &root, const Environment &env) {
+    Suggestion builds{Suggestion::Review, "builds", tr("Build folders of idle projects"),
+                      tr("Dependencies and build results, unchanged for a month. The project can create them again.")};
+    Suggestion big{Suggestion::Review, "big", tr("Large files untouched for half a year"),
+                   tr("Only you know whether they are still needed.")};
+
+    std::vector<const Node *> queue{&root};
+    while (!queue.empty()) {
+        const Node *node = queue.back();
+        queue.pop_back();
+        for (const auto &child : node->children) {
+            if (child->size < 50 * MB) break;   // sorted, the rest is smaller
+            const QString &name = child->name;
+            if (child->dir) {
+                // Hidden folders belong to programs, and Steam has its own rules.
+                if (name.startsWith('.') || name == "steamapps" || name == "SteamLibrary") continue;
+                const QString base = node->path() + '/';
+                const bool generated =
+                    (name == "node_modules" && QFileInfo::exists(base + "package.json")) ||
+                    (name == "target" && QFileInfo::exists(base + "Cargo.toml"));
+                if (generated) {
+                    if (child->mtime < env.now - 30 * 86400) builds.items.append({child->path(), child->size});
+                    continue;
+                }
+                queue.push_back(child.get());
+            } else if (child->size >= GB && child->mtime < env.now - 180 * 86400) {
+                big.items.append({child->path(), child->size});
+            }
+        }
+    }
+    QList<Suggestion> list;
+    // Only what the user can actually trash: not /usr, the swap file and such.
+    QStringList roots = env.dataMounts;
+    roots << env.home;
+    for (auto *items : {&builds.items, &big.items})
+        items->removeIf([&](const Item &item) { return !canRemove(item.path, env.home, roots.mid(0, roots.size() - 1)); });
+    add(list, builds);
+    add(list, big);
+    return list;
+}
