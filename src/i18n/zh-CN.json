@@ -146,5 +146,15 @@
  "Unused Flatpak components": "未使用的 Flatpak 组件",
  "Runtimes that no installed application needs any more.": "已安装的应用都不再需要的运行时。",
  "Version %1 is out": "新版本 %1 已发布",
- "Check for updates": "检查更新"
+ "Check for updates": "检查更新",
+ "Orphan packages": "孤立软件包",
+ "Installed as dependencies, and nothing needs them now. Check the list: you may use some of them yourself. Asks for your password.": "作为依赖安装，现在已无任何程序需要。请检查列表：其中某些你可能自己在用。需要输入密码。",
+ "Browsers for tests and Electron": "测试用浏览器和 Electron",
+ "Downloaded by Playwright, Puppeteer, Cypress and Electron builds. Some projects must install them again.": "由 Playwright、Puppeteer、Cypress 和 Electron 构建下载。部分项目需要重新安装。",
+ "Other program caches": "其他程序缓存",
+ "Folders in ~/.cache without a rule of their own. Usually built again, but look before removing.": "~/.cache 中没有专门规则的文件夹。通常会重新生成，但删除前请先查看。",
+ "Cache of removed packages": "已卸载软件包的缓存",
+ "Installation files of programs that are no longer installed. Asks for your password.": "已不再安装的程序的安装文件。需要输入密码。",
+ "Delete permanently: selected items (%1)?": "永久删除所选项目（%1）？",
+ "Clean selected (%1)": "清理所选（%1）"
 }

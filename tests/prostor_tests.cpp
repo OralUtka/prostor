@@ -3,6 +3,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -189,6 +190,42 @@ private slots:
         const auto list = packageCaches(root.path(), stats);
         QCOMPARE(list.size(), 1);
         QCOMPARE(list[0].command, (QStringList{"pkexec", "apt-get", "clean"}));
+    }
+
+    void packageSizesAreRead() {
+        const auto items = packageSizes("Name            : abc\nVersion : 1\nInstalled Size  : 1.50 MiB\n\n"
+                                        "Name            : def\nInstalled Size  : 2.00 KiB\n");
+        QCOMPARE(items.size(), 2);
+        QCOMPARE(items[0].path, QString("abc"));
+        QCOMPARE(items[0].size, quint64(3 << 19));
+        QCOMPARE(items[1].size, quint64(2048));
+    }
+
+    void passwordCommandsAreJoined() {
+        const QStringList one{"pkexec", "paccache", "-rk2"}, plain{"flatpak", "uninstall"};
+        QCOMPARE(batch({plain, one}), (QList<QStringList>{one, plain}));
+        const auto joined = batch({one, plain, {"pkexec", "echo", "it's"}});
+        QCOMPARE(joined.size(), 2);
+        QCOMPARE(joined[0].mid(0, 3), (QStringList{"pkexec", "sh", "-c"}));
+        // The script itself, run without privileges, must keep words whole.
+        QProcess shell;
+        shell.start("sh", {"-c", batch({{"pkexec", "printf", "[%s]", "it's $HOME"}, {"pkexec", "false"}})[0][3]});
+        QVERIFY(shell.waitForFinished());
+        QCOMPARE(shell.readAllStandardOutput(), QByteArray("[it's $HOME]"));
+        QCOMPARE(shell.exitCode(), 1);
+    }
+
+    void unknownCachesAreOnlyOfferedForReview() {
+        QTemporaryDir home;
+        write(home.filePath(".cache/strange/f"), 60 << 20);
+        write(home.filePath(".cache/ms-playwright/f"), 60 << 20);
+        ScanStats stats;
+        const auto list = Rules::fixed({home.path(), {}, false, 0}, stats);
+        QCOMPARE(list.size(), 2);
+        for (const auto &s : list) {
+            QCOMPARE(s.items.size(), 1);
+            QCOMPARE(s.kind, s.id == "other-caches" ? Suggestion::Review : Suggestion::Purge);
+        }
     }
 
     void flatpakRowsAreRead() {

@@ -16,6 +16,7 @@ struct Suggestion {
     quint64 size = 0;
     QList<Item> items;
     QStringList command;
+    bool caution = false;        // worth a look even though it can be cleaned
 };
 
 struct Game {
@@ -48,6 +49,11 @@ QStringList steamRoots(const QString &home);
 QStringList flatpakRefs(const QString &output);
 // Downloaded packages kept by apt, dnf and zypper, looked for under systemRoot.
 QList<Suggestion> packageCaches(const QString &systemRoot, ScanStats &stats);
+
+// Sizes from the output of "pacman -Qi", with the package name as the path.
+QList<Item> packageSizes(const QString &output);
+// Joins the commands that ask for the password into one, so it is asked once.
+QList<QStringList> batch(const QList<QStringList> &commands);
 
 class Rules {
     Q_DECLARE_TR_FUNCTIONS(Rules)

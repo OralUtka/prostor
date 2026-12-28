@@ -23,6 +23,9 @@ ApplicationWindow {
     property string target: ""
     property var details: ({})
     property int page: 0
+    property var picked: ({})
+    readonly property var chosen: backend.suggestions.filter(s => picked[s.id] && !s.review && !backend.blocked[s.id])
+    readonly property real chosenBytes: chosen.reduce((sum, s) => sum + s.bytes, 0)
     readonly property var healthColors: ["#81c784", "#ffb74d", "#e57373", "#9e9e9e"]
 
     Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
@@ -40,17 +43,36 @@ ApplicationWindow {
     }
 
     function askTrash(path) {
-        confirm.id = ""
+        confirm.ids = []
         confirm.path = path
         confirm.title = qsTr("Move to the trash?")
         confirm.body = path
         confirm.open()
     }
 
-    function askClean(s) {
-        confirm.id = s.id
-        confirm.title = qsTr("Delete permanently: %1 (%2)?").arg(s.title).arg(s.size)
-        confirm.body = s.explanation + "\n\n" + s.items.map(i => i.path).slice(0, 12).join("\n")
+    function pick(id, on) {
+        const next = Object.assign({}, win.picked)
+        next[id] = on
+        win.picked = next
+    }
+
+    // Package names are all shown: that is what has to be looked at.
+    function listing(s) {
+        const names = s.items.map(i => i.path)
+        const shown = s.caution ? names.join(", ") : names.slice(0, 12).join("\n")
+        return shown
+    }
+
+    function askClean(list) {
+        confirm.ids = list.map(s => s.id)
+        if (list.length === 1) {
+            const s = list[0]
+            confirm.title = qsTr("Delete permanently: %1 (%2)?").arg(s.title).arg(s.size)
+            confirm.body = s.explanation + "\n\n" + win.listing(s)
+        } else {
+            confirm.title = qsTr("Delete permanently: selected items (%1)?").arg(backend.formatSize(win.chosenBytes))
+            confirm.body = list.map(s => "• " + s.title + " — " + s.size + (s.caution ? "\n" + win.listing(s) : "")).join("\n")
+        }
         confirm.open()
     }
 
@@ -275,6 +297,14 @@ ApplicationWindow {
                         text: qsTr("Safe to free: %1").arg(backend.safeTotal)
                         color: "#81c784"
                     }
+                    Button {
+                        Layout.fillWidth: true
+                        visible: win.page === 0 && win.chosen.length > 0
+                        enabled: !backend.busy
+                        highlighted: true
+                        text: qsTr("Clean selected (%1)").arg(backend.formatSize(win.chosenBytes))
+                        onClicked: win.askClean(win.chosen)
+                    }
                     Label {
                         visible: win.page === 0 && !backend.busy && backend.suggestions.length === 0
                         text: qsTr("Nothing worth cleaning was found.")
@@ -316,7 +346,15 @@ ApplicationWindow {
                                 spacing: 4
 
                                 RowLayout {
-                                    Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4; color: card.modelData.review ? "#ffb74d" : "#81c784" }
+                                    Rectangle { implicitWidth: 8; implicitHeight: 8; radius: 4
+                                        color: card.modelData.review || card.modelData.caution ? "#ffb74d" : "#81c784" }
+                                    CheckBox {
+                                        visible: !card.modelData.review
+                                        enabled: !backend.busy && !backend.blocked[card.modelData.id]
+                                        padding: 0
+                                        checked: !!win.picked[card.modelData.id]
+                                        onToggled: win.pick(card.modelData.id, checked)
+                                    }
                                     Label { Layout.fillWidth: true; text: card.modelData.title; font.bold: true; wrapMode: Text.Wrap }
                                     Label { text: card.modelData.size; font.bold: true }
                                     Button {
@@ -324,7 +362,7 @@ ApplicationWindow {
                                         flat: true
                                         enabled: !backend.busy && !backend.blocked[card.modelData.id]
                                         text: qsTr("Clean")
-                                        onClicked: win.askClean(card.modelData)
+                                        onClicked: win.askClean([card.modelData])
                                     }
                                 }
                                 Label {
@@ -338,7 +376,7 @@ ApplicationWindow {
                                 Label {
                                     Layout.fillWidth: true
                                     visible: card.expanded
-                                    text: (card.modelData.review ? qsTr("Look first") : qsTr("Safe to remove"))
+                                    text: (card.modelData.review || card.modelData.caution ? qsTr("Look first") : qsTr("Safe to remove"))
                                           + ". " + card.modelData.explanation
                                     wrapMode: Text.Wrap
                                     font.pixelSize: 12
@@ -357,7 +395,7 @@ ApplicationWindow {
                                             ToolTip.text: modelData.path
                                         }
                                         Label { text: modelData.size; font.pixelSize: 12 }
-                                        ToolButton { text: qsTr("Open"); font.pixelSize: 12; onClicked: backend.reveal(modelData.path) }
+                                        ToolButton { visible: modelData.path.startsWith("/"); text: qsTr("Open"); font.pixelSize: 12; onClicked: backend.reveal(modelData.path) }
                                         ToolButton {
                                             visible: card.modelData.review
                                             text: qsTr("Trash")
@@ -556,15 +594,15 @@ ApplicationWindow {
             id: confirm
             background: Rectangle { color: "#1a1a1e"; radius: theme.radius; border.color: "#55555f" }
             Overlay.modal: Rectangle { color: "#b0000000" }
-            property string id
+            property var ids: []
             property string path
             property string body
             anchors.centerIn: parent
             width: 560
             modal: true
             standardButtons: Dialog.Ok | Dialog.Cancel
-            Label { width: parent.width; text: confirm.body; wrapMode: Text.WrapAnywhere }
-            onAccepted: confirm.id ? backend.clean(confirm.id) : backend.trash(confirm.path)
+            Label { width: parent.width; text: confirm.body; wrapMode: Text.Wrap }
+            onAccepted: confirm.ids.length ? backend.clean(confirm.ids) : backend.trash(confirm.path)
         }
 
         Rectangle {

@@ -9,7 +9,7 @@ See what takes up your disks, and what can be cleaned. A treemap in the spirit o
 ## What it does
 
 - **Map of all disks** as nested rectangles. Click or scroll to open a folder, right click for properties and actions.
-- **Cleanup advice**: trash, caches, old packages, logs, crash dumps, idle build folders, large forgotten files. Nothing is deleted without confirmation, and a cache is not cleaned while its program is running.
+- **Cleanup advice**: trash, caches, old packages, logs, crash dumps, orphan packages, other program caches, idle build folders, large forgotten files. Tick several and clean them at once. Nothing is deleted without confirmation, and a cache is not cleaned while its program is running.
 - **Steam games** with size and last played date. Removal goes through Steam.
 - **Disk health** without a password: SMART, temperature, file system errors, link errors from the journal.
 

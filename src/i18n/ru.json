@@ -149,5 +149,15 @@
  "Unused Flatpak components": "Неиспользуемые компоненты Flatpak",
  "Runtimes that no installed application needs any more.": "Среды выполнения, которые больше не нужны ни одной программе.",
  "Version %1 is out": "Вышла версия %1",
- "Check for updates": "Проверять обновления"
+ "Check for updates": "Проверять обновления",
+ "Orphan packages": "Пакеты-сироты",
+ "Installed as dependencies, and nothing needs them now. Check the list: you may use some of them yourself. Asks for your password.": "Ставились как зависимости, а теперь никому не нужны. Проверьте список: чем-то из него вы можете пользоваться сами. Спросит пароль.",
+ "Browsers for tests and Electron": "Браузеры для тестов и Electron",
+ "Downloaded by Playwright, Puppeteer, Cypress and Electron builds. Some projects must install them again.": "Скачаны Playwright, Puppeteer, Cypress и сборками Electron. Некоторым проектам придётся установить их заново.",
+ "Other program caches": "Кэши других программ",
+ "Folders in ~/.cache without a rule of their own. Usually built again, but look before removing.": "Папки в ~/.cache, для которых нет отдельного правила. Обычно создаются заново, но перед удалением посмотрите.",
+ "Cache of removed packages": "Кэш удалённых пакетов",
+ "Installation files of programs that are no longer installed. Asks for your password.": "Установочные файлы программ, которых уже нет в системе. Спросит пароль.",
+ "Delete permanently: selected items (%1)?": "Удалить навсегда выбранное (%1)?",
+ "Clean selected (%1)": "Очистить выбранное (%1)"
 }

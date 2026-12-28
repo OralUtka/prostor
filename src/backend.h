@@ -62,7 +62,7 @@ public:
     Q_INVOKABLE QVariantMap properties(const QString &path) const;
     Q_INVOKABLE bool removable(const QString &path) const;
     Q_INVOKABLE bool trash(const QString &path);
-    Q_INVOKABLE void clean(const QString &id);
+    Q_INVOKABLE void clean(const QStringList &ids);
     Q_INVOKABLE void reveal(const QString &path);
     Q_INVOKABLE void copy(const QString &text);
     // Hands over to Steam, which asks for confirmation itself.
@@ -82,6 +82,7 @@ private:
     QStringList dataMounts() const;
     void say(const QString &text);
     void checkRunning();
+    void runCommands(QList<QStringList> commands, const QString &problem);
     QString blockerFor(const Suggestion &suggestion, const QSet<QString> &running) const;
 
     Environment m_env;

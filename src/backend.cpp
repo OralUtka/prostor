@@ -137,7 +137,7 @@ QVariantList Backend::crumbs() const {
 QString Backend::safeTotal() const {
     quint64 total = 0;
     for (const auto &s : m_suggestions)
-        if (s.kind != Suggestion::Review) total += s.size;
+        if (s.kind != Suggestion::Review && !s.caution) total += s.size;
     return total ? formatSize(double(total)) : QString();
 }
 
@@ -184,7 +184,8 @@ QVariantList Backend::suggestions() const {
         for (const auto &item : s.items)
             items << QVariantMap{{"path", item.path}, {"size", formatSize(double(item.size))}};
         list << QVariantMap{{"id", s.id}, {"title", s.title}, {"explanation", s.explanation},
-                            {"size", formatSize(double(s.size))}, {"review", s.kind == Suggestion::Review},
+                            {"size", formatSize(double(s.size))}, {"bytes", double(s.size)},
+                            {"review", s.kind == Suggestion::Review}, {"caution", s.caution},
                             {"items", items}};
     }
     return list;
@@ -317,53 +318,67 @@ bool Backend::trash(const QString &path) {
     return true;
 }
 
-void Backend::clean(const QString &id) {
+void Backend::clean(const QStringList &ids) {
     if (m_busy) return;
-    const auto it = std::find_if(m_suggestions.begin(), m_suggestions.end(),
-                                 [&](const Suggestion &s) { return s.id == id; });
-    if (it == m_suggestions.end() || it->kind == Suggestion::Review) return;
-    const Suggestion suggestion = *it;
-    // Look again now: the program may have been started a moment ago.
-    if (const QString program = blockerFor(suggestion, runningPrograms()); !program.isEmpty()) {
-        checkRunning();
-        say(tr("Close %1 first.").arg(program));
-        return;
+    QList<Suggestion> purges;
+    QList<QStringList> commands;
+    // Look again now: a program may have been started a moment ago.
+    const auto running = runningPrograms();
+    for (const auto &s : m_suggestions) {
+        if (!ids.contains(s.id) || s.kind == Suggestion::Review) continue;
+        if (const QString program = blockerFor(s, running); !program.isEmpty()) {
+            checkRunning();
+            say(tr("Close %1 first.").arg(program));
+            return;
+        }
+        if (s.kind == Suggestion::Purge) purges << s;
+        else commands << s.command;
     }
+    if (purges.isEmpty() && commands.isEmpty()) return;
     m_busy = true;
     emit busyChanged();
 
-    auto finish = [this](const QString &text) {
-        m_busy = false;
-        emit busyChanged();
-        rescan();
-        say(text);
-    };
-    if (suggestion.kind == Suggestion::Command) {
-        auto *process = new QProcess(this);
-        connect(process, &QProcess::finished, this, [this, process, finish](int code, QProcess::ExitStatus) {
-            finish(code == 0 ? tr("Cleaned.") : tr("The command did not finish: %1").arg(QString::fromUtf8(process->readAllStandardError()).trimmed()));
-            process->deleteLater();
-        });
-        connect(process, &QProcess::errorOccurred, this, [finish, process](QProcess::ProcessError error) {
-            if (error == QProcess::FailedToStart) finish(process->errorString());
-        });
-        process->start(suggestion.command.first(), suggestion.command.mid(1));
-        return;
-    }
     const QStringList roots = dataMounts();
     const QString home = m_env.home;
     auto *watcher = new QFutureWatcher<int>(this);
-    connect(watcher, &QFutureWatcher<int>::finished, this, [this, watcher, finish] {
+    connect(watcher, &QFutureWatcher<int>::finished, this, [this, watcher, commands] {
         const int failures = watcher->result();
-        finish(failures ? tr("Cleaned, but %1 entries could not be removed.").arg(failures) : tr("Cleaned."));
         watcher->deleteLater();
+        runCommands(batch(commands),
+                    failures ? tr("Cleaned, but %1 entries could not be removed.").arg(failures) : QString());
     });
-    watcher->setFuture(QtConcurrent::run([suggestion, roots, home] {
+    watcher->setFuture(QtConcurrent::run([purges, roots, home] {
         int failures = 0;
-        for (const auto &item : suggestion.items)
-            failures += canRemove(item.path, home, roots) ? purgeContents(item.path) : 1;
+        for (const auto &suggestion : purges)
+            for (const auto &item : suggestion.items)
+                failures += canRemove(item.path, home, roots) ? purgeContents(item.path) : 1;
         return failures;
     }));
+}
+
+// One after another; a failure is reported but does not stop the rest.
+void Backend::runCommands(QList<QStringList> commands, const QString &problem) {
+    if (commands.isEmpty()) {
+        m_busy = false;
+        emit busyChanged();
+        rescan();
+        say(problem.isEmpty() ? tr("Cleaned.") : problem);
+        return;
+    }
+    const QStringList command = commands.takeFirst();
+    auto *process = new QProcess(this);
+    connect(process, &QProcess::finished, this, [this, process, commands, problem](int code, QProcess::ExitStatus) {
+        const QString error = QString::fromUtf8(process->readAllStandardError()).trimmed();
+        process->deleteLater();
+        runCommands(commands, code == 0 ? problem : tr("The command did not finish: %1").arg(error));
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process, commands](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart) return;
+        const QString text = process->errorString();
+        process->deleteLater();
+        runCommands(commands, text);
+    });
+    process->start(command.first(), command.mid(1));
 }
 
 void Backend::reveal(const QString &path) {

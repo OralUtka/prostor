@@ -265,6 +265,62 @@ QList<Suggestion> packageCaches(const QString &systemRoot, ScanStats &stats) {
     return list;
 }
 
+QList<Item> packageSizes(const QString &output) {
+    static const QRegularExpression field(R"(^(Name|Installed Size)\s*:\s*(.+)$)", QRegularExpression::MultilineOption);
+    QList<Item> items;
+    QString name;
+    for (auto it = field.globalMatch(output); it.hasNext();) {
+        const auto match = it.next();
+        if (match.captured(1) == "Name") { name = match.captured(2).trimmed(); continue; }
+        const QString value = match.captured(2);
+        const double scale = value.contains("GiB") ? GB : value.contains("MiB") ? MB : value.contains("KiB") ? 1024 : 1;
+        items.append({name, quint64(value.section(' ', 0, 0).toDouble() * scale)});
+    }
+    return items;
+}
+
+QList<QStringList> batch(const QList<QStringList> &commands) {
+    QList<QStringList> plain, root;
+    for (const auto &command : commands)
+        (command.value(0) == "pkexec" ? root : plain) << command;
+    if (root.size() > 1) {
+        QString script = "status=0";
+        for (const auto &command : root) {
+            script += ';';
+            for (QString word : command.mid(1)) script += " '" + word.replace('\'', "'\\''") + '\'';
+            script += " || status=1";
+        }
+        script += "; exit $status";
+        root = {{"pkexec", "sh", "-c", script}};
+    }
+    return root + plain;
+}
+
+// paccache's dry run says exactly what would be freed.
+static void paccache(QList<Suggestion> &list, Suggestion s, const QString &dry, const QStringList &arguments) {
+    static const QRegularExpression saved(R"(disk space saved: ([\d.]+) (\w)iB)");
+    const auto match = saved.match(run("paccache", {dry}));
+    if (!match.hasMatch()) return;
+    const QString unit = match.captured(2);
+    const double scale = unit == "G" ? GB : unit == "M" ? MB : 1024;
+    s.size = quint64(match.captured(1).toDouble() * scale);
+    s.items = {{"/var/cache/pacman/pkg", s.size}};
+    s.command = QStringList{"pkexec", "paccache"} + arguments;
+    add(list, s);
+}
+
+// Packages installed as dependencies that nothing needs any more.
+static void orphans(QList<Suggestion> &list) {
+    const QStringList names = run("pacman", {"-Qdtq"}).split('\n', Qt::SkipEmptyParts);
+    if (names.isEmpty()) return;
+    Suggestion s{Suggestion::Command, "orphans", Rules::tr("Orphan packages"),
+                 Rules::tr("Installed as dependencies, and nothing needs them now. Check the list: you may use some of them yourself. Asks for your password.")};
+    s.items = packageSizes(run("pacman", QStringList{"-Qi"} + names));
+    s.command = QStringList{"pkexec", "pacman", "-Rs", "--noconfirm"} + names;
+    s.caution = true;
+    add(list, s, MB);
+}
+
 // Runtimes no installed Flatpak application needs any more.
 static void flatpakUnused(QList<Suggestion> &list) {
     // Without a terminal Flatpak answers its own question with "no", so this
@@ -298,10 +354,15 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
     bin.items = sized(trash, stats);
     add(list, bin, MB);
 
+    // Folders of ~/.cache that some rule already speaks for.
+    QSet<QString> known{"huggingface"};
     auto cache = [&](const QString &id, const QString &title, const QString &explanation, const QStringList &paths) {
         Suggestion s{Suggestion::Purge, id, title, explanation};
         QStringList full;
-        for (const QString &p : paths) full << home + '/' + p;
+        for (const QString &p : paths) {
+            full << home + '/' + p;
+            if (p.startsWith(".cache/")) known.insert(p.section('/', 1, 1));
+        }
         s.items = sized(full, stats);
         add(list, s);
     };
@@ -312,7 +373,11 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
            "snap/firefox/common/.cache/mozilla", "snap/chromium/common/.cache/chromium"});
     cache("dev", tr("Developer tool caches"), tr("Downloaded packages; they are fetched again when needed."),
           {".cache/yay", ".cache/paru", ".cache/pip", ".cache/uv", ".cache/mise", ".cache/pnpm", ".cache/go-build",
-           ".npm/_cacache", ".cargo/registry/cache"});
+           ".cache/yarn", ".cache/deno", ".cache/composer", ".composer/cache", ".bun/install/cache",
+           ".gradle/caches", ".npm/_cacache", ".cargo/registry/cache"});
+    cache("test-browsers", tr("Browsers for tests and Electron"),
+          tr("Downloaded by Playwright, Puppeteer, Cypress and Electron builds. Some projects must install them again."),
+          {".cache/ms-playwright", ".cache/puppeteer", ".cache/Cypress", ".cache/electron", ".cache/electron-builder"});
     cache("thumbnails", tr("Thumbnails"), tr("Small previews of pictures and videos; recreated on demand."),
           {".cache/thumbnails"});
 
@@ -322,6 +387,15 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
         for (const QString &name : QDir(base).entryList({"models--*"}, QDir::Dirs))
             models.items += sized({base + '/' + name}, stats);
     add(list, models);
+
+    Suggestion other{Suggestion::Review, "other-caches", tr("Other program caches"),
+                     tr("Folders in ~/.cache without a rule of their own. Usually built again, but look before removing.")};
+    QStringList unknown;
+    for (const QString &name : QDir(home + "/.cache").entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot | QDir::NoSymLinks))
+        if (!known.contains(name)) unknown << home + "/.cache/" + name;
+    for (const auto &item : sized(unknown, stats))
+        if (item.size >= 50 * MB) other.items.append(item);
+    add(list, other);
 
     Suggestion downloads{Suggestion::Review, "installers", tr("Old installers and archives"),
                          tr("In Downloads, untouched for a month. Usually not needed after installing or unpacking.")};
@@ -337,19 +411,13 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
     if (env.system) {
         list += packageCaches(env.systemRoot, stats);
         flatpakUnused(list);
-        // paccache's dry run says exactly what would be freed.
-        const QString dry = run("paccache", {"-dk2"});
-        const auto match = QRegularExpression(R"(disk space saved: ([\d.]+) (\w)iB)").match(dry);
-        if (match.hasMatch()) {
-            const QString unit = match.captured(2);
-            const double scale = unit == "G" ? GB : unit == "M" ? MB : 1024;
-            Suggestion s{Suggestion::Command, "pacman", tr("Old package versions"),
-                         tr("The two newest versions of each package are kept for rollback. Asks for your password.")};
-            s.size = quint64(match.captured(1).toDouble() * scale);
-            s.items = {{"/var/cache/pacman/pkg", s.size}};
-            s.command = {"pkexec", "paccache", "-rk2"};
-            add(list, s);
-        }
+        paccache(list, {Suggestion::Command, "pacman", tr("Old package versions"),
+                        tr("The two newest versions of each package are kept for rollback. Asks for your password.")},
+                 "-dk2", {"-rk2"});
+        paccache(list, {Suggestion::Command, "pacman-removed", tr("Cache of removed packages"),
+                        tr("Installation files of programs that are no longer installed. Asks for your password.")},
+                 "-duk0", {"-ruk0"});
+        orphans(list);
         const quint64 journal = diskUsage("/var/log/journal", stats);
         if (journal > 300 * MB) {
             Suggestion s{Suggestion::Command, "journal", tr("System logs"),

@@ -147,5 +147,15 @@
  "Unused Flatpak components": "Componentes de Flatpak sin usar",
  "Runtimes that no installed application needs any more.": "Entornos que ya no necesita ninguna aplicación instalada.",
  "Version %1 is out": "Ya está la versión %1",
- "Check for updates": "Buscar actualizaciones"
+ "Check for updates": "Buscar actualizaciones",
+ "Orphan packages": "Paquetes huérfanos",
+ "Installed as dependencies, and nothing needs them now. Check the list: you may use some of them yourself. Asks for your password.": "Se instalaron como dependencias y ya nada los necesita. Revise la lista: puede que use algunos usted. Pide su contraseña.",
+ "Browsers for tests and Electron": "Navegadores de pruebas y Electron",
+ "Downloaded by Playwright, Puppeteer, Cypress and Electron builds. Some projects must install them again.": "Descargados por Playwright, Puppeteer, Cypress y compilaciones de Electron. Algunos proyectos tendrán que instalarlos de nuevo.",
+ "Other program caches": "Otras cachés de programas",
+ "Folders in ~/.cache without a rule of their own. Usually built again, but look before removing.": "Carpetas de ~/.cache sin regla propia. Suelen crearse de nuevo, pero revíselas antes de borrar.",
+ "Cache of removed packages": "Caché de paquetes eliminados",
+ "Installation files of programs that are no longer installed. Asks for your password.": "Archivos de instalación de programas que ya no están instalados. Pide su contraseña.",
+ "Delete permanently: selected items (%1)?": "¿Borrar definitivamente lo seleccionado (%1)?",
+ "Clean selected (%1)": "Limpiar lo seleccionado (%1)"
 }
