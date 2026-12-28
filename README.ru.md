@@ -21,15 +21,29 @@
 
 ## Установка
 
-Скачайте пакет из [последнего релиза](https://github.com/OralUtka/prostor/releases/latest) и выполните `sudo pacman -U prostor-*.pkg.tar.zst`. Или соберите сами. Нужны Qt 6 (base, declarative), `pacman-contrib` и компилятор C++.
+Скачайте файл для своей системы из [последнего релиза](https://github.com/OralUtka/prostor/releases/latest).
+
+**Любой дистрибутив (x86_64), AppImage:**
+
+```sh
+chmod +x Prostor-x86_64.AppImage
+./Prostor-x86_64.AppImage
+```
+
+Нужна glibc 2.35 или новее (Ubuntu 22.04, Debian 12, Fedora 36 и позже). Без FUSE запускайте с `--appimage-extract-and-run`.
+
+**Arch Linux:** `sudo pacman -U prostor-*.pkg.tar.zst`
+
+**Из исходников:** Qt 6.8 или новее (base, declarative) и компилятор C++.
 
 ```sh
 git clone https://github.com/OralUtka/prostor.git
 cd prostor
-bin/install     # собирает пакет Arch и устанавливает
+bin/build       # затем запустите build/prostor
+bin/install     # только Arch: собирает и ставит пакет
 ```
 
-`bin/build` только собирает, `bin/test` запускает тесты, `prostor suggest` печатает список очистки в терминале.
+Очистка поддерживает pacman, apt, dnf, zypper и неиспользуемые компоненты Flatpak. Разработка идёт на Arch; сборка проверяется ещё на Fedora и Ubuntu, но саму очистку там в деле пока не пробовали, так что сообщения о проблемах пригодятся.
 
 ## Клавиши
 

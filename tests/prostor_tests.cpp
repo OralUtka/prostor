@@ -170,6 +170,35 @@ private slots:
         }
     }
 
+    void steamIsFoundInFlatpakAndOnlyOnce() {
+        QTemporaryDir home;
+        const QString flatpak = home.filePath(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+        QDir().mkpath(flatpak + "/steamapps");
+        QDir().mkpath(home.filePath(".steam"));
+        QVERIFY(QFile::link(flatpak, home.filePath(".steam/steam")));
+        QCOMPARE(steamRoots(home.path()).size(), 1);
+    }
+
+    void packageCachesFollowTheInstalledManager() {
+        QTemporaryDir root;
+        write(root.filePath("var/cache/apt/archives/a.deb"), 60 << 20);
+        ScanStats stats;
+        QVERIFY(packageCaches(root.path(), stats).isEmpty());
+        write(root.filePath("usr/bin/apt-get"), 1);
+        const auto list = packageCaches(root.path(), stats);
+        QCOMPARE(list.size(), 1);
+        QCOMPARE(list[0].command, (QStringList{"pkexec", "apt-get", "clean"}));
+    }
+
+    void flatpakRowsAreRead() {
+        const QString table = "        ID                                Branch   Op\n"
+                              " 1. [-] org.freedesktop.Platform          23.08    r\n"
+                              " 2.     org.gnome.Platform.Locale         45       r\n"
+                              "Proceed with these changes to the system installation? [Y/n]: n\n";
+        QCOMPARE(flatpakRefs(table), (QStringList{"org.freedesktop.Platform//23.08", "org.gnome.Platform.Locale//45"}));
+        QVERIFY(flatpakRefs("Nothing unused to uninstall\n").isEmpty());
+    }
+
     void treemapFillsTheArea() {
         const auto rects = Treemap::squarify({6, 6, 4, 3, 2, 2, 1}, QRectF(0, 0, 600, 400));
         QCOMPARE(rects.size(), 7);

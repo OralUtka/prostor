@@ -3,6 +3,6 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 mkdir -p "$ROOT/build/tests"
 cd "$ROOT/build/tests"
-qmake6 "$ROOT/tests/prostor_tests.pro"
+"${QMAKE:-qmake6}" "$ROOT/tests/prostor_tests.pro"
 make -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen ./prostor_tests

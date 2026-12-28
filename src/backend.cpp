@@ -429,7 +429,7 @@ void Backend::setGamesByAge(bool byAge) {
 void Backend::uninstall(const QString &appId) {
     bool number = false;
     appId.toUInt(&number);
-    if (!number || !QProcess::startDetached("steam", {"steam://uninstall/" + appId}))
+    if (!number || !QProcess::startDetached("xdg-open", {"steam://uninstall/" + appId}))
         say(tr("Could not start Steam."));
     else
         say(tr("Confirm the removal in the Steam window, then rescan."));

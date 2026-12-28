@@ -140,5 +140,9 @@
  "Part of the system. Better left alone.": "系统的一部分。最好不要动。",
  "Language": "语言",
  "System default": "跟随系统",
- "Cancel": "取消"
+ "Cancel": "取消",
+ "Downloaded packages": "已下载的软件包",
+ "Installation files kept by the package manager; downloaded again when needed. Asks for your password.": "软件包管理器保留的安装文件，需要时会重新下载。需要输入密码。",
+ "Unused Flatpak components": "未使用的 Flatpak 组件",
+ "Runtimes that no installed application needs any more.": "已安装的应用都不再需要的运行时。"
 }

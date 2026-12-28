@@ -25,15 +25,29 @@ English, Русский, Українська, Deutsch, Español, Français, Por
 
 ## Install
 
-Download the package from the [latest release](https://github.com/OralUtka/prostor/releases/latest) and run `sudo pacman -U prostor-*.pkg.tar.zst`. Or build it yourself. Needs Qt 6 (base, declarative), `pacman-contrib` and a C++ compiler.
+Get the file for your system from the [latest release](https://github.com/OralUtka/prostor/releases/latest).
+
+**Any distribution (x86_64), AppImage:**
+
+```sh
+chmod +x Prostor-x86_64.AppImage
+./Prostor-x86_64.AppImage
+```
+
+It needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 and later). Without FUSE, start it with `--appimage-extract-and-run`.
+
+**Arch Linux:** `sudo pacman -U prostor-*.pkg.tar.zst`
+
+**From source:** Qt 6.8 or newer (base, declarative) and a C++ compiler.
 
 ```sh
 git clone https://github.com/OralUtka/prostor.git
 cd prostor
-bin/install     # builds an Arch package and installs it
+bin/build       # then run build/prostor
+bin/install     # Arch only: builds a package and installs it
 ```
 
-`bin/build` only builds, `bin/test` runs the tests, `prostor suggest` prints the cleanup list in a terminal.
+Cleanup covers pacman, apt, dnf, zypper and unused Flatpak components. It is developed on Arch; builds are also tested on Fedora and Ubuntu, but cleaning there has had no real-world testing yet, so reports are welcome.
 
 ## Keys
 

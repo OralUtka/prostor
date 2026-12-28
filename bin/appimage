@@ -1,0 +1,23 @@
+#!/bin/sh
+# Packs build/prostor and the Qt it needs into one file. Run it on an old
+# distribution, so the result also starts on newer ones.
+set -eu
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+OUT="$ROOT/build/appimage"
+mkdir -p "$OUT/tools"
+cd "$OUT"
+for tool in linuxdeploy linuxdeploy-plugin-qt; do
+    curl -sfL -o "tools/$tool-x86_64.AppImage" "https://github.com/linuxdeploy/$tool/releases/download/continuous/$tool-x86_64.AppImage"
+    chmod +x "tools/$tool-x86_64.AppImage"
+done
+export APPIMAGE_EXTRACT_AND_RUN=1
+export QML_SOURCES_PATHS="$ROOT/src"
+export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so;libqwayland-generic.so;libqwayland-egl.so"
+export EXTRA_QT_PLUGINS="wayland-shell-integration;wayland-graphics-integration-client;wayland-decoration-client"
+export OUTPUT="Prostor-x86_64.AppImage"
+PATH="$OUT/tools:$PATH" tools/linuxdeploy-x86_64.AppImage --appdir AppDir \
+    --executable "$ROOT/build/prostor" \
+    --desktop-file "$ROOT/pkgbuild/prostor.desktop" \
+    --icon-file "$ROOT/pkgbuild/prostor.svg" \
+    --plugin qt --output appimage
+echo "Built $OUT/$OUTPUT"

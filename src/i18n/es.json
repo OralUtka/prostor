@@ -141,5 +141,9 @@
  "Part of the system. Better left alone.": "Parte del sistema. Mejor no tocarla.",
  "Language": "Idioma",
  "System default": "El del sistema",
- "Cancel": "Cancelar"
+ "Cancel": "Cancelar",
+ "Downloaded packages": "Paquetes descargados",
+ "Installation files kept by the package manager; downloaded again when needed. Asks for your password.": "Archivos de instalación que guarda el gestor de paquetes; se descargan de nuevo si hacen falta. Pide tu contraseña.",
+ "Unused Flatpak components": "Componentes de Flatpak sin usar",
+ "Runtimes that no installed application needs any more.": "Entornos que ya no necesita ninguna aplicación instalada."
 }

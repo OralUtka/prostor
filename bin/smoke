@@ -1,0 +1,13 @@
+#!/bin/sh
+# Starts the program without a screen and fails if the window does not come up
+# or QML complains. Staying alive until the timeout is success.
+set -u
+log=$(mktemp)
+QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 timeout 20 "$@" >"$log" 2>&1
+status=$?
+cat "$log"
+if [ "$status" -ne 124 ] || grep -E 'qrc:|is not installed|Cannot load' "$log" >/dev/null; then
+    echo "smoke test failed (exit $status)"
+    exit 1
+fi
+echo "smoke test passed"

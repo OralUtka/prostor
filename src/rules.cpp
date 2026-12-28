@@ -65,26 +65,49 @@ static QList<Item> sized(const QStringList &paths, ScanStats &stats) {
     return items;
 }
 
-static QString run(const QString &program, const QStringList &arguments) {
+static QString run(const QString &program, const QStringList &arguments, const QByteArray &input = {}) {
     QProcess process;
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.insert("LC_ALL", "C");
     process.setProcessEnvironment(environment);
     process.start(program, arguments);
+    process.write(input);
+    process.closeWriteChannel();
     if (!process.waitForFinished(20000)) return {};
     return QString::fromUtf8(process.readAllStandardOutput());
 }
 
+QStringList steamRoots(const QString &home) {
+    QStringList roots, seen;
+    for (const char *place : {"/.local/share/Steam", "/.steam/steam", "/.steam/debian-installation",
+                              "/.var/app/com.valvesoftware.Steam/.local/share/Steam",
+                              "/snap/steam/common/.local/share/Steam"}) {
+        const QString path = home + QLatin1String(place);
+        // ~/.steam/steam is usually a link to one of the others.
+        const QString real = QFileInfo(path).canonicalFilePath();
+        if (real.isEmpty() || seen.contains(real) || !QFileInfo::exists(path + "/steamapps")) continue;
+        seen << real;
+        roots << path;
+    }
+    return roots;
+}
+
 // Every library Steam knows about, whether or not its disk is there now.
 static QStringList steamLibraries(const QString &home) {
-    const QString main = home + "/.local/share/Steam";
-    QFile vdf(main + "/steamapps/libraryfolders.vdf");
-    if (!vdf.open(QIODevice::ReadOnly)) return {};
-    QStringList libraries{main};
+    QStringList libraries, seen;
     const QRegularExpression pathLine(R"re("path"\s+"([^"]+)")re");
-    for (auto it = pathLine.globalMatch(QString::fromUtf8(vdf.readAll())); it.hasNext();)
-        libraries << it.next().captured(1);
-    libraries.removeDuplicates();
+    auto add = [&](const QString &library) {
+        const QString real = QFileInfo(library).canonicalFilePath();
+        const QString key = real.isEmpty() ? library : real;
+        if (!seen.contains(key)) { seen << key; libraries << library; }
+    };
+    for (const QString &root : steamRoots(home)) {
+        add(root);
+        QFile vdf(root + "/steamapps/libraryfolders.vdf");
+        if (!vdf.open(QIODevice::ReadOnly)) continue;
+        for (auto it = pathLine.globalMatch(QString::fromUtf8(vdf.readAll())); it.hasNext();)
+            add(it.next().captured(1));
+    }
     return libraries;
 }
 
@@ -211,6 +234,55 @@ static void steam(const Environment &env, ScanStats &stats, QList<Suggestion> &l
     add(list, old);
 }
 
+QStringList flatpakRefs(const QString &output) {
+    static const QRegularExpression row(R"(^\s*\d+\.\s+(?:\[.\]\s+)?([\w-]+(?:\.[\w-]+){2,})\s+(\S+))",
+                                        QRegularExpression::MultilineOption);
+    QStringList refs;
+    for (auto it = row.globalMatch(output); it.hasNext();) {
+        const auto match = it.next();
+        refs << match.captured(1) + "//" + match.captured(2);
+    }
+    return refs;
+}
+
+QList<Suggestion> packageCaches(const QString &systemRoot, ScanStats &stats) {
+    const struct { const char *id, *program; QStringList folders, command; } managers[] = {
+        {"apt", "/usr/bin/apt-get", {"/var/cache/apt/archives"}, {"pkexec", "apt-get", "clean"}},
+        {"dnf", "/usr/bin/dnf", {"/var/cache/dnf", "/var/cache/libdnf5"}, {"pkexec", "dnf", "clean", "all"}},
+        {"zypper", "/usr/bin/zypper", {"/var/cache/zypp/packages"}, {"pkexec", "zypper", "clean", "--all"}}};
+    QList<Suggestion> list;
+    for (const auto &manager : managers) {
+        if (!QFileInfo::exists(systemRoot + manager.program)) continue;
+        Suggestion s{Suggestion::Command, manager.id, Rules::tr("Downloaded packages"),
+                     Rules::tr("Installation files kept by the package manager; downloaded again when needed. Asks for your password.")};
+        for (const QString &folder : manager.folders) {
+            const quint64 size = diskUsage(systemRoot + folder, stats);
+            if (size > MB) s.items.append({systemRoot + folder, size});
+        }
+        s.command = manager.command;
+        add(list, s);
+    }
+    return list;
+}
+
+// Runtimes no installed Flatpak application needs any more.
+static void flatpakUnused(QList<Suggestion> &list) {
+    // Without a terminal Flatpak answers its own question with "no", so this
+    // only prints what it would remove. The "n" says the same once more.
+    const QStringList refs = flatpakRefs(run("flatpak", {"uninstall", "--unused"}, "n\n"));
+    Suggestion s{Suggestion::Command, "flatpak", Rules::tr("Unused Flatpak components"),
+                 Rules::tr("Runtimes that no installed application needs any more.")};
+    static const QRegularExpression amount(R"(([\d.]+)\s*([kMG])B)");
+    for (const QString &ref : refs) {
+        const auto match = amount.match(run("flatpak", {"info", "--show-size", ref}).replace(QChar(0xa0), ' '));
+        if (!match.hasMatch()) continue;
+        const double scale = match.captured(2) == "G" ? 1e9 : match.captured(2) == "M" ? 1e6 : 1e3;
+        s.items.append({ref, quint64(match.captured(1).toDouble() * scale)});
+    }
+    s.command = {"flatpak", "uninstall", "--unused", "-y"};
+    add(list, s);
+}
+
 QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
     QList<Suggestion> list;
     const QString &home = env.home;
@@ -234,7 +306,10 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
         add(list, s);
     };
     cache("browser", tr("Browser caches"), tr("Copies of web pages. Sign-ins and history stay. Close the browser first."),
-          {".cache/chromium", ".cache/google-chrome", ".cache/mozilla", ".cache/BraveSoftware"});
+          {".cache/chromium", ".cache/google-chrome", ".cache/mozilla", ".cache/BraveSoftware",
+           ".var/app/org.mozilla.firefox/cache/mozilla", ".var/app/org.chromium.Chromium/cache/chromium",
+           ".var/app/com.google.Chrome/cache/google-chrome", ".var/app/com.brave.Browser/cache/BraveSoftware",
+           "snap/firefox/common/.cache/mozilla", "snap/chromium/common/.cache/chromium"});
     cache("dev", tr("Developer tool caches"), tr("Downloaded packages; they are fetched again when needed."),
           {".cache/yay", ".cache/paru", ".cache/pip", ".cache/uv", ".cache/mise", ".cache/pnpm", ".cache/go-build",
            ".npm/_cacache", ".cargo/registry/cache"});
@@ -260,6 +335,8 @@ QList<Suggestion> Rules::fixed(const Environment &env, ScanStats &stats) {
     steam(env, stats, list);
 
     if (env.system) {
+        list += packageCaches(env.systemRoot, stats);
+        flatpakUnused(list);
         // paccache's dry run says exactly what would be freed.
         const QString dry = run("paccache", {"-dk2"});
         const auto match = QRegularExpression(R"(disk space saved: ([\d.]+) (\w)iB)").match(dry);

@@ -39,7 +39,15 @@ struct Environment {
     QStringList dataMounts;      // other disks, for their trash folders
     bool system = true;          // also look at package cache and logs
     qint64 now = 0;
+    QString systemRoot;          // empty outside tests
 };
+
+// Steam's own folders: the usual one, the distribution's, Flatpak's and Snap's.
+QStringList steamRoots(const QString &home);
+// The "1. org.example.Platform 23.08 r" rows of Flatpak's removal table, as id//branch.
+QStringList flatpakRefs(const QString &output);
+// Downloaded packages kept by apt, dnf and zypper, looked for under systemRoot.
+QList<Suggestion> packageCaches(const QString &systemRoot, ScanStats &stats);
 
 class Rules {
     Q_DECLARE_TR_FUNCTIONS(Rules)

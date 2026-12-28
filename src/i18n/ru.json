@@ -143,5 +143,9 @@
  "Part of the system. Better left alone.": "Часть системы. Лучше не трогать.",
  "Language": "Язык",
  "System default": "Как в системе",
- "Cancel": "Отмена"
+ "Cancel": "Отмена",
+ "Downloaded packages": "Скачанные пакеты",
+ "Installation files kept by the package manager; downloaded again when needed. Asks for your password.": "Установочные файлы, сохранённые менеджером пакетов; при необходимости скачаются снова. Потребуется пароль.",
+ "Unused Flatpak components": "Неиспользуемые компоненты Flatpak",
+ "Runtimes that no installed application needs any more.": "Среды выполнения, которые больше не нужны ни одной программе."
 }
